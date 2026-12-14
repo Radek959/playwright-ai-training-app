@@ -143,6 +143,13 @@ export function UserForm({ onCreated }: Props) {
               setAvatar(e.target.value);
               clearFieldError("avatar");
             }}
+            onBlur={() => {
+              // Normalize once the user is done typing (not on every
+              // keystroke), so a stray query string or duplicated slash
+              // doesn't reach the API in a slightly different form than what
+              // gets stored and echoed back on the next load.
+              if (avatar) setAvatar(new URL(avatar).href);
+            }}
             aria-invalid={Boolean(fieldErrors.avatar)}
             aria-describedby={fieldErrors.avatar ? FIELD_ERROR_ID.avatar : undefined}
             autoComplete="photo"
