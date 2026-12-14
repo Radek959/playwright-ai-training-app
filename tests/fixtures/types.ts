@@ -23,3 +23,15 @@ export type Task = {
 };
 
 export type TaskCreateInput = Partial<Omit<Task, "id">> & { title: string };
+
+export type UserRole = "admin" | "editor" | "viewer";
+
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  avatar?: string;
+};
+
+export type UserCreateInput = Partial<Omit<User, "id">>;

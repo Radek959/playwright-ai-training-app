@@ -28,4 +28,22 @@ test.describe("Task wizard", () => {
     await expect(card).toBeVisible();
     await expect(tasksPage.priorityBadge(card, "high")).toBeVisible();
   });
+
+  test("requires a severity before a bug can move past the details step", async ({ tasksPage, taskWizard }) => {
+    await tasksPage.goto();
+    await tasksPage.newTaskButton.click();
+
+    await taskWizard.fillBasicInfo({ type: "Bug", title: uniqueTitle("Login button unresponsive"), priority: "Medium" });
+    await taskWizard.next();
+    await taskWizard.next();
+
+    await expect(taskWizard.dialog.getByText("Bugs require a severity level")).toBeVisible();
+    await expect(taskWizard.summary).toBeHidden();
+
+    await taskWizard.fillDetails({ severity: "Major" });
+    await taskWizard.next();
+
+    await expect(taskWizard.summary).toBeVisible();
+    await expect(taskWizard.dialog.getByText("Severity: major")).toBeVisible();
+  });
 });
