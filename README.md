@@ -266,7 +266,7 @@ playwright-ai-training-app/
 │   └── package.json
 │
 ├── tests/                 # Playwright end-to-end and API tests
-├── playwright.config.ts
+├── playwright.config.js
 └── package.json
 ```
 
@@ -278,7 +278,7 @@ The Playwright tests live in `tests/`:
 
 ```text
 tests/
-├── e2e/        # UI tests (one reference test: task-wizard.spec.ts)
+├── e2e/        # UI tests (one reference test: task-wizard.spec.js)
 ├── api/        # API tests
 ├── pages/      # Page Objects (TasksPage, TaskWizard)
 └── fixtures/   # test fixtures, API helper with automatic cleanup, test data
@@ -304,7 +304,7 @@ npm run test:e2e:ui
 
 You don't need to start the application first: Playwright runs `npm run dev` for you and waits until both the frontend and the backend respond. If the app is already running, it reuses it. After a run, open the HTML report with `npx playwright show-report`.
 
-Import `test` and `expect` from `tests/fixtures/test.ts` (not from `@playwright/test`) to get the Page Objects and the `taskApi` fixture. Tasks created through `taskApi.create()`, or registered with `taskApi.track(id)`, are deleted after each test.
+Import `test` and `expect` from `tests/fixtures/test.js` (not from `@playwright/test`) to get the Page Objects and the `taskApi` fixture. Tasks created through `taskApi.create()`, or registered with `taskApi.track(id)`, are deleted after each test.
 
 ---
 
@@ -352,7 +352,7 @@ Runs ESLint against both `client/src` and `server/src`.
 npm run typecheck
 ```
 
-Runs the TypeScript compiler (no emit) for the client, the server and the Playwright tests (`tests/`).
+Runs the TypeScript compiler (no emit) for the client and the server. The Playwright tests in `tests/` use plain JavaScript.
 
 ```bash
 npm run test
