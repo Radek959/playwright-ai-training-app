@@ -258,7 +258,6 @@ export function TaskSearch({ placeholder = "Search tasks..." }: Props) {
               setQuery("");
               inputRef.current?.focus();
             }}
-            aria-label="Clear search"
             className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
             data-testid="search-clear-btn"
           >
