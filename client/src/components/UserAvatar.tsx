@@ -59,7 +59,6 @@ export function UserAvatar({ src, name, size = "md", className = "" }: Props) {
   return (
     <img
       src={src}
-      alt={name}
       className={`${sizeClasses[size]} rounded-full object-cover shadow-md ${className}`}
       onError={() => setImageError(true)}
       data-testid="user-avatar-image"
