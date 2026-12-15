@@ -112,7 +112,7 @@ export function TaskForm({ onCreated }: Props) {
         )}
       </div>
       <div className="flex flex-col gap-1">
-        <label htmlFor="quick-task-description" className="text-sm font-semibold">
+        <label className="text-sm font-semibold">
           Description
         </label>
         <textarea
