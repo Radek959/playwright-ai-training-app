@@ -1,5 +1,5 @@
-import { test, expect } from "../fixtures/test";
-import { uniqueTitle } from "../fixtures/testData";
+import { test, expect } from "../fixtures/test.js";
+import { uniqueTitle } from "../fixtures/testData.js";
 
 test.describe("Task comments", () => {
   test("adds a comment and shows it with the author's name", async ({ taskDetailsPage, taskApi }) => {

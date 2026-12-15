@@ -1,4 +1,4 @@
-import { test, expect } from "../fixtures/test";
+import { test, expect } from "../fixtures/test.js";
 
 test.describe("Deleting a user", () => {
   test("deletes a user from the details page", async ({ page, userDetailsPage, userApi }) => {
