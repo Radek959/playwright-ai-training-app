@@ -1,15 +1,9 @@
 import { test as base } from "@playwright/test";
-import { TasksPage } from "../pages/TasksPage";
-import { TaskWizard } from "../pages/TaskWizard";
-import { TaskApi } from "./TaskApi";
+import { TasksPage } from "../pages/TasksPage.js";
+import { TaskWizard } from "../pages/TaskWizard.js";
+import { TaskApi } from "./TaskApi.js";
 
-type Fixtures = {
-  tasksPage: TasksPage;
-  taskWizard: TaskWizard;
-  taskApi: TaskApi;
-};
-
-export const test = base.extend<Fixtures>({
+export const test = base.extend({
   tasksPage: async ({ page }, use) => {
     await use(new TasksPage(page));
   },
