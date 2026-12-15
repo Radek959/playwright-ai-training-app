@@ -96,7 +96,6 @@ export function useDialogA11y<T extends HTMLElement>({ open, onClose, initialFoc
       cancelAnimationFrame(raf);
       document.removeEventListener("keydown", handleKeyDown, true);
       document.body.style.overflow = previousOverflow;
-      previouslyFocused.current?.focus?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
