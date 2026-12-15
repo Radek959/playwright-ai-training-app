@@ -1,5 +1,5 @@
-import { test, expect } from "../fixtures/test";
-import { uniqueTitle } from "../fixtures/testData";
+import { test, expect } from "../fixtures/test.js";
+import { uniqueTitle } from "../fixtures/testData.js";
 
 test.describe("Quick Add", () => {
   test("adds a task and shows it on the active list", async ({ tasksPage, taskApi }) => {

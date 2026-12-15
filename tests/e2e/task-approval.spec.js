@@ -1,4 +1,4 @@
-import { test, expect } from "../fixtures/test";
+import { test, expect } from "../fixtures/test.js";
 
 test.describe("Task approval", () => {
   test("approves a pending task and shows the decision", async ({ taskDetailsPage, taskApi }) => {

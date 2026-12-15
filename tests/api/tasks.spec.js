@@ -1,4 +1,4 @@
-import { test, expect } from "../fixtures/test";
+import { test, expect } from "../fixtures/test.js";
 
 test.describe("PUT /api/tasks/:id", () => {
   test("updates task status and persists it", async ({ request, taskApi }) => {

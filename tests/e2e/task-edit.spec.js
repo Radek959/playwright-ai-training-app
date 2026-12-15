@@ -1,4 +1,4 @@
-import { test, expect } from "../fixtures/test";
+import { test, expect } from "../fixtures/test.js";
 
 test.describe("Editing a task", () => {
   test("changes task priority in the edit modal", async ({ taskDetailsPage, taskApi }) => {

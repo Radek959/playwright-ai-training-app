@@ -1,25 +1,13 @@
 import { test as base } from "@playwright/test";
-import { TasksPage } from "../pages/TasksPage";
-import { TaskWizard } from "../pages/TaskWizard";
-import { TaskDetailsPage } from "../pages/TaskDetailsPage";
-import { UserDetailsPage } from "../pages/UserDetailsPage";
-import { UsersPage } from "../pages/UsersPage";
-import { TaskApi } from "./TaskApi";
-import { UserApi } from "./UserApi";
+import { TasksPage } from "../pages/TasksPage.js";
+import { TaskWizard } from "../pages/TaskWizard.js";
+import { TaskDetailsPage } from "../pages/TaskDetailsPage.js";
+import { UserDetailsPage } from "../pages/UserDetailsPage.js";
+import { UsersPage } from "../pages/UsersPage.js";
+import { TaskApi } from "./TaskApi.js";
+import { UserApi } from "./UserApi.js";
 
-type Fixtures = {
-  tasksPage: TasksPage;
-  taskWizard: TaskWizard;
-  taskDetailsPage: TaskDetailsPage;
-  userDetailsPage: UserDetailsPage;
-  usersPage: UsersPage;
-  taskApi: TaskApi;
-  userApi: UserApi;
-  /** Uncaught errors thrown in the browser; any of them fails the test (auto fixture). */
-  pageErrors: Error[];
-};
-
-export const test = base.extend<Fixtures>({
+export const test = base.extend({
   tasksPage: async ({ page }, use) => {
     await use(new TasksPage(page));
   },
@@ -55,9 +43,10 @@ export const test = base.extend<Fixtures>({
   // A runtime error in the page (an exception React does not catch, e.g. one
   // thrown from an event handler) can leave the UI looking fine while the
   // application is broken. Fail the test with a readable message instead.
+  /** Uncaught errors thrown in the browser; any of them fails the test (auto fixture). */
   pageErrors: [
     async ({ page }, use) => {
-      const errors: Error[] = [];
+      const errors = [];
       page.on("pageerror", (error) => errors.push(error));
       await use(errors);
       if (errors.length > 0) {

@@ -1,5 +1,5 @@
-import { test, expect } from "../fixtures/test";
-import { uniqueSuffix } from "../fixtures/testData";
+import { test, expect } from "../fixtures/test.js";
+import { uniqueSuffix } from "../fixtures/testData.js";
 
 test.describe("Add user form", () => {
   test("creates a user with an avatar and shows them on the list", async ({ usersPage, userApi }) => {
