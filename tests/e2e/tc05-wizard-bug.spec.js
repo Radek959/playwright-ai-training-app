@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { findTaskByTitle, uniqueSuffix } from '../support/data.js';
+import { TasksPage } from '../pages/TasksPage.js';
+import { TaskWizard } from '../pages/TaskWizard.js';
 
 // Client-side messages, not in the product docs (TC-05 "Uwagi dla automatyzacji"): taken from the test case.
 const severityRequired = 'Bugs require a severity level';
@@ -7,55 +9,51 @@ const researchHoursRequired = 'Research tasks require a time estimate of at leas
 
 test('TC-05: bug task in the wizard requires a severity', async ({ page, request }) => {
   const title = `Checkout crashes on save ${uniqueSuffix()}`;
-  const dialog = page.getByRole('dialog');
-  const step2Heading = dialog.getByRole('heading', { name: 'Step 2: Assignment and details' });
-  const severitySelect = dialog.getByLabel('Severity');
+  const tasksPage = new TasksPage(page);
+  const wizard = new TaskWizard(page);
 
-  await page.goto('/tasks');
+  await tasksPage.goto();
 
   await test.step('step 1: New Task, type Bug, title and priority Medium fill step 1', async () => {
-    await page.getByTestId('open-wizard-btn').click();
-    await expect(dialog).toBeVisible();
+    await tasksPage.openWizard();
+    await expect(wizard.dialog).toBeVisible();
 
-    await dialog.getByLabel('Task type').selectOption('bug');
-    await dialog.getByLabel('Task title').fill(title);
-    await dialog.getByTestId('task-priority-select').selectOption('medium');
+    await wizard.fillBasicInfo({ type: 'bug', title, priority: 'medium' });
 
-    await expect(dialog.getByLabel('Task type')).toHaveValue('bug');
-    await expect(dialog.getByLabel('Task title')).toHaveValue(title);
-    await expect(dialog.getByTestId('task-priority-select')).toHaveValue('medium');
+    await expect(wizard.typeSelect).toHaveValue('bug');
+    await expect(wizard.titleInput).toHaveValue(title);
+    await expect(wizard.prioritySelect).toHaveValue('medium');
   });
 
   await test.step('step 2: Next opens step 2 with the Severity field', async () => {
-    await dialog.getByRole('button', { name: 'Next →' }).click();
+    await wizard.next();
 
-    await expect(step2Heading).toBeVisible();
-    await expect(severitySelect).toBeVisible();
-    await expect(severitySelect).toHaveValue('');
+    await expect(wizard.step2Heading).toBeVisible();
+    await expect(wizard.severitySelect).toBeVisible();
+    await expect(wizard.severitySelect).toHaveValue('');
   });
 
   await test.step('step 3: Next without severity keeps step 2 and shows the message', async () => {
-    await dialog.getByRole('button', { name: 'Next →' }).click();
+    await wizard.next();
 
-    await expect(dialog.getByRole('alert')).toHaveText(severityRequired);
-    await expect(step2Heading).toBeVisible();
-    await expect(dialog.getByRole('heading', { name: 'Step 3: Summary' })).toBeHidden();
+    await expect(wizard.validationMessage).toHaveText(severityRequired);
+    await expect(wizard.step2Heading).toBeVisible();
+    await expect(wizard.step3Heading).toBeHidden();
   });
 
   await test.step('step 4: severity Major and Next show the summary with type bug and severity major', async () => {
-    await severitySelect.selectOption('major');
-    await dialog.getByRole('button', { name: 'Next →' }).click();
+    await wizard.fillDetails({ severity: 'major' });
+    await wizard.next();
 
-    await expect(dialog.getByRole('heading', { name: 'Step 3: Summary' })).toBeVisible();
-    const summary = dialog.getByTestId('wizard-summary');
-    await expect(summary.getByText('bug', { exact: true })).toBeVisible();
-    await expect(summary.getByText('major', { exact: true })).toBeVisible();
+    await expect(wizard.step3Heading).toBeVisible();
+    await expect(wizard.summary.getByText('bug', { exact: true })).toBeVisible();
+    await expect(wizard.summary.getByText('major', { exact: true })).toBeVisible();
   });
 
   await test.step('step 5: Create task closes the wizard', async () => {
-    await dialog.getByRole('button', { name: 'Create task' }).click();
+    await wizard.create();
 
-    await expect(dialog).toBeHidden();
+    await expect(wizard.dialog).toBeHidden();
   });
 
   await test.step('step 6: GET /api/tasks has the task with type bug and severity major', async () => {
@@ -71,44 +69,43 @@ test('TC-05: bug task in the wizard requires a severity', async ({ page, request
 
 test('TC-05: severity is not sent after changing the type from Bug to Feature', async ({ page, request }) => {
   const title = `Checkout crashes on save ${uniqueSuffix()}`;
-  const dialog = page.getByRole('dialog');
+  const tasksPage = new TasksPage(page);
+  const wizard = new TaskWizard(page);
 
-  await page.goto('/tasks');
-  await page.getByTestId('open-wizard-btn').click();
-  await expect(dialog).toBeVisible();
+  await tasksPage.goto();
+  await tasksPage.openWizard();
+  await expect(wizard.dialog).toBeVisible();
 
   await test.step('type Bug with severity Major selected on step 2', async () => {
-    await dialog.getByLabel('Task type').selectOption('bug');
-    await dialog.getByLabel('Task title').fill(title);
-    await dialog.getByTestId('task-priority-select').selectOption('medium');
-    await dialog.getByRole('button', { name: 'Next →' }).click();
-    await dialog.getByLabel('Severity').selectOption('major');
+    await wizard.fillBasicInfo({ type: 'bug', title, priority: 'medium' });
+    await wizard.next();
+    await wizard.fillDetails({ severity: 'major' });
 
-    await expect(dialog.getByLabel('Severity')).toHaveValue('major');
+    await expect(wizard.severitySelect).toHaveValue('major');
   });
 
   await test.step('back to step 1, type changed to Feature: step 2 has no Severity field', async () => {
-    await dialog.getByRole('button', { name: '← Back' }).click();
-    await dialog.getByLabel('Task type').selectOption('feature');
-    await dialog.getByRole('button', { name: 'Next →' }).click();
+    await wizard.back();
+    await wizard.fillBasicInfo({ type: 'feature' });
+    await wizard.next();
 
-    await expect(dialog.getByRole('heading', { name: 'Step 2: Assignment and details' })).toBeVisible();
-    await expect(dialog.getByLabel('Severity')).toBeHidden();
+    await expect(wizard.step2Heading).toBeVisible();
+    await expect(wizard.severitySelect).toBeHidden();
   });
 
   await test.step('POST /api/tasks body has no severity', async () => {
-    await dialog.getByRole('button', { name: 'Next →' }).click();
-    await expect(dialog.getByRole('heading', { name: 'Step 3: Summary' })).toBeVisible();
+    await wizard.next();
+    await expect(wizard.step3Heading).toBeVisible();
 
     const requestPromise = page.waitForRequest(
       (r) => r.url().includes('/api/tasks') && r.method() === 'POST',
     );
-    await dialog.getByRole('button', { name: 'Create task' }).click();
+    await wizard.create();
     const req = await requestPromise;
 
     expect(req.postDataJSON()).toMatchObject({ title, taskType: 'feature' });
     expect(req.postDataJSON()).not.toHaveProperty('severity');
-    await expect(dialog).toBeHidden();
+    await expect(wizard.dialog).toBeHidden();
   });
 
   await test.step('saved task is a feature without severity', async () => {
@@ -126,54 +123,59 @@ for (const { label, hours } of [
   { label: 'with estimate 0.5 is rejected on step 2', hours: '0.5' },
 ]) {
   test(`TC-05: research task ${label}`, async ({ page }) => {
-    const dialog = page.getByRole('dialog');
-    const step2Heading = dialog.getByRole('heading', { name: 'Step 2: Assignment and details' });
+    const tasksPage = new TasksPage(page);
+    const wizard = new TaskWizard(page);
 
-    await page.goto('/tasks');
-    await page.getByTestId('open-wizard-btn').click();
-    await expect(dialog).toBeVisible();
+    await tasksPage.goto();
+    await tasksPage.openWizard();
+    await expect(wizard.dialog).toBeVisible();
 
     await test.step('type Research, title and priority Medium, then Next', async () => {
-      await dialog.getByLabel('Task type').selectOption('research');
-      await dialog.getByLabel('Task title').fill(`Research caching options ${uniqueSuffix()}`);
-      await dialog.getByTestId('task-priority-select').selectOption('medium');
-      await dialog.getByRole('button', { name: 'Next →' }).click();
+      await wizard.fillBasicInfo({
+        type: 'research',
+        title: `Research caching options ${uniqueSuffix()}`,
+        priority: 'medium',
+      });
+      await wizard.next();
 
-      await expect(step2Heading).toBeVisible();
+      await expect(wizard.step2Heading).toBeVisible();
     });
 
     await test.step(`estimate "${hours}" and Next keep step 2 with the message`, async () => {
-      await dialog.getByLabel('Estimated time (hours)').fill(hours);
-      await dialog.getByRole('button', { name: 'Next →' }).click();
+      await wizard.fillDetails({ estimatedHours: hours });
+      await wizard.next();
 
-      await expect(dialog.getByRole('alert')).toHaveText(researchHoursRequired);
-      await expect(step2Heading).toBeVisible();
-      await expect(dialog.getByRole('heading', { name: 'Step 3: Summary' })).toBeHidden();
+      await expect(wizard.validationMessage).toHaveText(researchHoursRequired);
+      await expect(wizard.step2Heading).toBeVisible();
+      await expect(wizard.step3Heading).toBeHidden();
     });
   });
 }
 
 test('TC-05: research task with estimate 1 goes to the summary', async ({ page }) => {
-  const dialog = page.getByRole('dialog');
+  const tasksPage = new TasksPage(page);
+  const wizard = new TaskWizard(page);
 
-  await page.goto('/tasks');
-  await page.getByTestId('open-wizard-btn').click();
-  await expect(dialog).toBeVisible();
+  await tasksPage.goto();
+  await tasksPage.openWizard();
+  await expect(wizard.dialog).toBeVisible();
 
   await test.step('type Research, title and priority Medium, then Next', async () => {
-    await dialog.getByLabel('Task type').selectOption('research');
-    await dialog.getByLabel('Task title').fill(`Research caching options ${uniqueSuffix()}`);
-    await dialog.getByTestId('task-priority-select').selectOption('medium');
-    await dialog.getByRole('button', { name: 'Next →' }).click();
+    await wizard.fillBasicInfo({
+      type: 'research',
+      title: `Research caching options ${uniqueSuffix()}`,
+      priority: 'medium',
+    });
+    await wizard.next();
 
-    await expect(dialog.getByRole('heading', { name: 'Step 2: Assignment and details' })).toBeVisible();
+    await expect(wizard.step2Heading).toBeVisible();
   });
 
   await test.step('estimate 1 and Next open the summary', async () => {
-    await dialog.getByLabel('Estimated time (hours)').fill('1');
-    await dialog.getByRole('button', { name: 'Next →' }).click();
+    await wizard.fillDetails({ estimatedHours: '1' });
+    await wizard.next();
 
-    await expect(dialog.getByRole('heading', { name: 'Step 3: Summary' })).toBeVisible();
-    await expect(dialog.getByRole('alert')).toBeHidden();
+    await expect(wizard.step3Heading).toBeVisible();
+    await expect(wizard.validationMessage).toBeHidden();
   });
 });

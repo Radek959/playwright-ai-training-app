@@ -1,59 +1,36 @@
-import { expect } from "@playwright/test";
-
 /**
- * The /tasks view: the header (New Task + search widget), the view tabs, the
- * Active list with Quick Add, and the Archive tab.
+ * The /tasks screen: the New Task button, the Quick Add form and the task cards of the Active list.
  *
- * Page Objects expose locators and user actions only — assertions belong in
- * the tests, so a reader sees what a test verifies without opening this file.
+ * Locators and actions only. Assertions (including response status checks) stay in the tests,
+ * and so does network listening.
  */
 export class TasksPage {
   constructor(page) {
     this.page = page;
-    this.heading = page.getByRole("heading", { name: "Tasks", level: 1 });
-    this.newTaskButton = page.getByRole("button", { name: "New Task" });
-    /** The tab panel that is currently shown (the others are `hidden`). */
-    this.visiblePanel = page.getByRole("tabpanel");
 
-    this.quickAddToggle = page.getByRole("button", { name: "Quick Add" });
-    this.quickAddTitle = page.getByLabel("Title", { exact: true });
-    this.quickAddDescription = page.getByLabel("Description", { exact: true });
-    this.quickAddStatus = page.getByLabel("Status", { exact: true });
-    this.quickAddPriority = page.getByLabel("Priority", { exact: true });
+    this.newTaskButton = page.getByRole('button', { name: 'New Task' });
+
+    this.quickAddToggle = page.getByRole('button', { name: 'Quick Add' });
+    this.quickAddHideButton = page.getByRole('button', { name: 'Hide Add' });
+    this.quickAddTitle = page.getByLabel('Title', { exact: true });
+    this.quickAddDescription = page.getByLabel('Description', { exact: true });
+    this.quickAddStatus = page.getByLabel('Status', { exact: true });
+    this.quickAddPriority = page.getByLabel('Priority', { exact: true });
     /** yyyy-mm-dd */
-    this.quickAddDueDate = page.getByLabel("Due date", { exact: true });
-    this.quickAddAssignee = page.getByLabel("Assignee", { exact: true });
-    this.quickAddSubmit = page.getByRole("button", { name: "Add task" });
+    this.quickAddDueDate = page.getByLabel('Due date', { exact: true });
+    this.quickAddAssignee = page.getByLabel('Assignee', { exact: true });
+    this.quickAddSubmit = page.getByRole('button', { name: 'Add task' });
 
-    this.searchInput = page.getByRole("combobox", { name: "Search tasks" });
-    this.searchResults = page.getByRole("listbox", { name: "Search tasks" });
-    this.clearSearchButton = page.getByRole("button", { name: "Clear search" });
-
-    this.archiveEmptyState = page.getByText("Archive is Empty");
+    this.nextPageButton = page.getByRole('button', { name: 'Next page' });
   }
 
-  async goto() {
-    await this.page.goto("/tasks");
+  /** Opens `/tasks` with the given URL filters, e.g. `{ priority: 'low' }`. */
+  async goto(filters = {}) {
+    await this.page.goto(`/tasks?${new URLSearchParams(filters)}`);
   }
 
-  tab(name) {
-    return this.page.getByRole("tab", { name, exact: true });
-  }
-
-  async openTab(name) {
-    await this.tab(name).click();
-  }
-
-  /** A task card (Active / Archive tabs) identified by its exact title. */
-  taskCard(title) {
-    return this.visiblePanel
-      .getByRole("article")
-      .filter({ has: this.page.getByRole("heading", { name: title, exact: true }) });
-  }
-
-  /** The "P: <priority>" badge shown on a task card. */
-  priorityBadge(card, priority) {
-    return card.getByText(`P: ${priority}`, { exact: true });
+  async openWizard() {
+    await this.newTaskButton.click();
   }
 
   async openQuickAdd() {
@@ -61,34 +38,44 @@ export class TasksPage {
   }
 
   /**
-   * Fills and submits the Quick Add form and returns the task the API created,
-   * so the test can register it for cleanup with `taskApi.track(task.id)`.
+   * Fills only the given Quick Add fields. `status`, `priority` and `assignee` are option labels
+   * (e.g. 'To Do', 'Low').
    */
-  async quickAdd(input) {
-    await this.quickAddTitle.fill(input.title);
-    if (input.description !== undefined) await this.quickAddDescription.fill(input.description);
-    if (input.status) await this.quickAddStatus.selectOption({ label: input.status });
-    if (input.priority) await this.quickAddPriority.selectOption({ label: input.priority });
-    if (input.dueDate) await this.quickAddDueDate.fill(input.dueDate);
-    if (input.assignee) await this.quickAddAssignee.selectOption({ label: input.assignee });
-    const createResponse = this.page.waitForResponse(
-      (response) => response.url().endsWith("/api/tasks") && response.request().method() === "POST"
-    );
-    await this.quickAddSubmit.click();
-    const response = await createResponse;
-    expect(response.status(), "POST /api/tasks from Quick Add").toBe(201);
-    return await response.json();
+  async fillQuickAdd({ title, description, status, priority, dueDate, assignee } = {}) {
+    if (title !== undefined) await this.quickAddTitle.fill(title);
+    if (description !== undefined) await this.quickAddDescription.fill(description);
+    if (status !== undefined) await this.quickAddStatus.selectOption({ label: status });
+    if (priority !== undefined) await this.quickAddPriority.selectOption({ label: priority });
+    if (dueDate !== undefined) await this.quickAddDueDate.fill(dueDate);
+    if (assignee !== undefined) await this.quickAddAssignee.selectOption({ label: assignee });
   }
 
-  async search(query) {
-    await this.searchInput.fill(query);
+  async submitQuickAdd() {
+    await this.quickAddSubmit.click();
+  }
+
+  /** A task card (article) whose heading is exactly this title. */
+  taskCard(title) {
+    return this.page.getByRole('article').filter({
+      has: this.page.getByRole('heading', { name: title, exact: true }),
+    });
   }
 
   /**
-   * A search result. Its accessible name is "<title>, status <s>, priority <p>",
-   * so it is matched by the title followed by the comma.
+   * Opens the Active list with the given URL filters and walks the pages until a card with exactly
+   * this title is on the current page, at most 20 pages. Returns the card locator; assertions on it
+   * stay in the test.
    */
-  searchResult(title) {
-    return this.searchResults.getByRole("option", { name: `${title}, status` });
+  async findTaskCard(title, filters = {}) {
+    await this.goto(filters);
+
+    const card = this.taskCard(title);
+    for (let pageNumber = 1; pageNumber <= 20; pageNumber++) {
+      // The page indicator is rendered only after GET /api/tasks succeeded, so the page's cards are complete.
+      await this.page.getByText(new RegExp(`^Page ${pageNumber} of \\d+ \\(\\d+ tasks\\)$`)).waitFor();
+      if ((await card.count()) > 0 || !(await this.nextPageButton.isEnabled())) break;
+      await this.nextPageButton.click();
+    }
+    return card;
   }
 }

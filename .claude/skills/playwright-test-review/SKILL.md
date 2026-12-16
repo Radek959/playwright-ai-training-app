@@ -23,7 +23,9 @@ Do not judge a test in isolation. Before writing any finding, read:
    `webServer`, `reuseExistingServer`, global setup/teardown, storage state.
 3. **Existing tests** in the same area, to learn the established patterns and spot duplication.
 4. **Fixtures** (`test.extend`, custom `test` exports), **helpers**, **Page Objects** and API clients.
-   Know what already exists before recommending anything new.
+   Know what already exists before recommending anything new. Check whether the project instructions or the
+   automation plan mark some of it as **legacy** and name a canonical set; judge new code against the
+   canonical set only, and do not recommend reusing legacy code.
 5. **Test data preparation**: seeds, factories, API setup calls, global setup, storage state, cleanup.
 6. **Related application code**: the components, routes and API handlers under test, to verify that the
    test checks the real behaviour, that locators match actual roles/labels/test ids, and what async work
@@ -102,8 +104,15 @@ impact on correctness, stability, maintainability, speed, debuggability or isola
 - One test = one behaviour. Flag tests that cover several independent behaviours; a failure in the first hides the rest.
 - No excessive logic in the test body (loops, conditionals, try/catch, manual retries). Conditional assertions make the test non-deterministic.
 - Does not duplicate an existing helper, fixture, Page Object or API client.
+- Uses only the canonical set of fixtures, helpers and Page Objects. Flag as **Major** (Maintainability):
+  importing legacy code the project instructions say not to use, mixing two parallel sets in one test
+  (e.g. one set's API client with the other's data helpers), or adding yet another variant of an existing
+  helper (a second `uniqueSuffix`, a second `createTask`). If the repository has parallel sets and the
+  instructions do not say which is canonical, report that as a finding instead of guessing.
+- Uses abstractions only from the stage that introduces them, when the project works from a staged plan:
+  an existing legacy Page Object or fixture does not make earlier use acceptable.
 - No unnecessary UI steps: set up preconditions via API or storage state; drive the UI only for the behaviour under test.
-- No premature or excessive abstraction: wrappers around single Playwright calls, deep Page Object inheritance, generic "do everything" helpers, assertions hidden inside Page Objects or helpers.
+- No premature or excessive abstraction: wrappers around single Playwright calls, deep Page Object inheritance, generic "do everything" helpers, assertions hidden inside Page Objects or helpers (including `expect` on a response status inside a Page Object action).
 - Recommend a new helper, fixture or Page Object **only** when it clearly simplifies the code and removes real duplication (typically the same sequence in 3+ places). Otherwise recommend keeping the code inline.
 
 ### Debuggability
@@ -157,6 +166,7 @@ A short checkbox list tailored to this change, for example:
 - [ ] Tests create unique data and pass with multiple workers and `--repeat-each`
 - [ ] Setup/cleanup is deterministic and does not depend on test order
 - [ ] No duplication of existing fixtures/helpers; no unnecessary abstractions
+- [ ] Only the canonical helper/fixture/Page Object set is used; no legacy imports, no mixing of sets
 - [ ] Project rules from `CLAUDE.md` / `AGENTS.md` are followed
 - [ ] Failure output (titles, steps, trace) is enough to diagnose a failure
 

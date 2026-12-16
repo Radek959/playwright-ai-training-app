@@ -26,9 +26,16 @@ Do not write a test from generic knowledge. Read first, then implement:
    folder that matches the right project.
 3. **Existing tests**, especially those near the area you are touching: structure, naming, use of
    `test.describe` / `test.step`, how they assert, how they handle data. Copy their shape.
-4. **Fixtures**: `test.extend`, custom `test` / `expect` exports. If the suite has its own `test`, import it
-   instead of `@playwright/test`.
+4. **Fixtures**: `test.extend`, custom `test` / `expect` exports. If the suite has its own `test` **and the
+   project instructions do not mark it as legacy**, import it instead of `@playwright/test`.
 5. **Helpers**, Page Objects and API clients: know what exists and reuse it instead of writing a near-copy.
+   - A repository can hold **two parallel sets** of these (e.g. an older framework with fixtures and Page Objects
+     next to plain helpers written for a plan). Find which set the project instructions or the automation plan
+     call canonical and use only that one. Code marked as legacy is not something to reuse, extend or imitate,
+     even if it would save time.
+   - Never mix the sets in one test (e.g. one set's API client with the other set's data helpers), and never
+     add a third variant of a helper that already exists.
+   - If the instructions do not say which set is canonical, stop and ask; do not pick one yourself.
 6. **Test data preparation**: seeds, factories, unique-name helpers, API setup calls, cleanup,
    whether the server keeps state between runs.
 7. **Requirements**: specs, product docs, test cases, API schema (e.g. OpenAPI/Swagger). Expected values
@@ -125,12 +132,16 @@ Rules:
 
 ## 8. Abstraction: just enough
 
-- Use the patterns the repository already has. If it has Page Objects, fixtures or helpers for this area,
-  use them. If it does not, do **not** introduce them on your own initiative.
+- Use the patterns the repository already has. If it has **canonical** (not legacy) Page Objects, fixtures or
+  helpers for this area, use them. If it does not, do **not** introduce them on your own initiative.
+- If the project introduces abstractions in planned stages, follow the plan: an existing legacy Page Object or
+  fixture for the same screen does not allow you to use one earlier. When the plan says to rewrite a legacy
+  file, rewrite it in place to the project's rules instead of creating a parallel one next to it.
 - Do not add a helper for something used once. Extract only real duplication that already exists, and only
   if the project's rules allow it at this point.
 - Keep assertions in the test, not hidden in Page Objects or helpers (unless the project explicitly does
-  otherwise).
+  otherwise). In a Page Object this includes `expect` inside an action, such as checking the response
+  status of a submit: return nothing (or the locator) and let the test wait for and assert the response.
 - Do not add new dependencies, global setup, custom reporters or config changes unless asked.
 
 ## 9. Never do this to get a green run

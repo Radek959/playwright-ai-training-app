@@ -304,15 +304,41 @@ class TasksPage {
 reuse existing helpers. With Page Objects, they expose locators and actions, and the test does the asserting.
 
 ```js
-// Repository has Page Objects: use them, keep the assertion in the test.
+// Repository has canonical Page Objects: use them, keep the assertion in the test.
+// (Illustrative API: use the real class and method names from the repository.)
 await tasksPage.openWizard();
 await tasksPage.fillTitle(title);
-await tasksPage.submit();
+
+const createResponse = page.waitForResponse(
+  (r) => r.url().endsWith('/api/tasks') && r.request().method() === 'POST',
+);
+await tasksPage.submit(); // only clicks: no expect inside the Page Object
+expect((await createResponse).status()).toBe(201);
 await expect(tasksPage.rowFor(title)).toBeVisible();
 ```
 
+**Bad**: picking whichever helper set is closer at hand when the repository has two.
+
+```js
+import { test } from '../fixtures/test.js';            // legacy fixtures
+import { createTask } from '../support/data.js';       // canonical helpers
+
+test('...', async ({ taskApi, request }) => {
+  await taskApi.create({ title });                     // legacy way
+  await createTask(request, { title: other });         // canonical way, same test
+});
+```
+
+**Good**: only the set the project instructions call canonical.
+
+```js
+import { test, expect } from '@playwright/test';
+import { createTask } from '../support/data.js';
+```
+
 **Why:** extra layers added too early make tests harder to read and change. Hidden assertions make it
-unclear what a test actually checks.
+unclear what a test actually checks. Mixing two parallel helper sets doubles what a reader must know and
+lets the sets drift apart (different unique suffixes, cleanup in one set only).
 
 ---
 

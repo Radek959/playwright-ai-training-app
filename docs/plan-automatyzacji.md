@@ -5,11 +5,34 @@
 
 ## Stan wyjściowy repo
 
-- `playwright.config.js` to domyślny szablon: bez `baseURL` i bez `webServer`. Jest tylko przykładowy `tests/example.spec.js`.
 - Projekt używa JavaScript w trybie ESM (`"type": "module"`).
 - Frontend działa na porcie 5173, API na 3001. Vite przekierowuje `/api` do API (proxy).
 - W UI jest dużo `data-testid` (np. `open-wizard-btn`, `high-priority-warning`, `task-search-input`,
-  `approve-task-btn`, `comment-author-select`).
+  `approve-task-btn`, `comment-author-select`). Pola kreatora i wyszukiwarka mają też etykiety
+  (`<label for>`), więc da się do nich dojść przez `getByLabel` / `getByRole`.
+- Przed etapem 0 w repo był już przykładowy framework szkoleniowy, pisany niezależnie od tego planu
+  (commity `08b48df`, `445d139`). Ten plan jest obowiązujący, a framework traktujemy jako **legacy**:
+
+  | Plik legacy | Co z nim robimy |
+  |---|---|
+  | `tests/e2e/task-wizard.spec.js` | Dubluje główny scenariusz TC-01 (słabiej). Usuwamy w etapie 8a. |
+  | `tests/fixtures/test.js`, `TaskApi.js`, `testData.js` | Fikstury, klient API ze sprzątaniem i drugi `uniqueSuffix`. Jedyny użytkownik to `task-wizard.spec.js`. Usuwamy w etapie 8a. Fikstury i ewentualne sprzątanie danych wracają (od nowa) dopiero w etapie 15. |
+  | `tests/pages/TaskWizard.js` | Page Object kreatora z `expect` w `submit()`. Przepisujemy go w etapie 8a zgodnie z zasadami planu. |
+  | `tests/pages/TasksPage.js` | Page Object listy zadań z `expect` w `quickAdd()` i bez obsługi stronicowania. Przepisujemy go w etapie 8a zgodnie z zasadami planu. |
+
+## Docelowa struktura `tests/`
+
+| Katalog | Zawartość | Od etapu |
+|---|---|---|
+| `tests/api/` | testy API (projekt `api`, bez przeglądarki) | 1 |
+| `tests/e2e/` | testy E2E (projekt `e2e`, Chrome) | 1 |
+| `tests/support/data.js` | jedyne funkcje do danych: `uniqueSuffix`, `createTask`, `createUser`, `findTaskByTitle` | 4 |
+| `tests/support/ui.js` | `findTaskCard` (stronicowanie); w etapie 8a przenosimy go do `TasksPage` i plik usuwamy | 7–8a |
+| `tests/pages/` | Page Objecty: `TasksPage` i `TaskWizard` (8a), `TaskDetailsPage` (9, rozbudowa w 11 i 12), `UserDetailsPage` (13) | 8a |
+| `tests/fixtures/` | brak do etapu 15; fikstury `test.extend` tylko jeśli etap 15 je wprowadzi | 15 |
+
+`test` i `expect` importujemy z `@playwright/test`, dopóki etap 15 nie wprowadzi własnych fikstur.
+Nowe testy nie korzystają z plików legacy.
 
 ## Na jakim poziomie testujemy każdy przypadek
 
@@ -35,11 +58,21 @@
   Na dane startowe nie liczymy.
 - **Nazwy testów** zaczynają się od ID, np. `TC-06: ...`. Kroki opakowujemy w `test.step('step 2: ...')`,
   żeby raport dało się porównać z przypadkiem.
-- **Abstrakcje dopiero przy powtórzeniu.** Najpierw piszemy działający test płasko, a funkcję albo klasę
-  wydzielamy dopiero wtedy, gdy ten sam kod jest potrzebny w kolejnym teście. Page Object Model
-  wprowadzamy w etapach 8a i 12a, zawsze przepisując testy, które już przechodzą.
+- **Abstrakcje dopiero przy powtórzeniu.** Funkcje pomocnicze (np. w `tests/support/data.js`) wydzielamy
+  dopiero wtedy, gdy ten sam kod jest potrzebny w kolejnym teście. Fikstur nie wprowadzamy przed etapem 15.
+- **Page Object Model od etapu 8a.** Etap 8a przepina wszystkie istniejące testy E2E na Page Objecty.
+  Od tego momentu każdy test E2E korzysta z Page Objectów: ekran, który ma już klasę, obsługujemy przez nią
+  (w razie potrzeby dopisujemy do niej lokatory i akcje), a etap, który jako pierwszy testuje nowy ekran,
+  tworzy dla niego klasę z tym, czego ten etap potrzebuje. Testów E2E nie piszemy już „najpierw płasko”.
+  Testy API nie mają Page Objectów.
 - **Page Object Model**: klasa zawiera lokatory i akcje, a asercje zostają w teście. Dzięki temu po teście
-  nadal widać, co jest sprawdzane. Klasy trzymamy w `tests/pages/`.
+  nadal widać, co jest sprawdzane. Klasy trzymamy w `tests/pages/`. W klasie nie ma `expect` także
+  w metodach akcji: np. status odpowiedzi `POST` sprawdza test, a nie metoda `create()`. Czekanie w akcji
+  (`locator.waitFor()`) jest dozwolone tylko wtedy, gdy jest warunkiem wykonania akcji (np. pętla
+  stronicowania, formularz zablokowany do czasu wczytania danych), a nie sprawdzeniem wymagania.
+  Nasłuchiwanie sieci (`waitForRequest`, `waitForResponse`, `page.on('request')`, `page.route`) zostaje w teście.
+- **Jeden zestaw pomocników.** Dane przygotowujemy wyłącznie przez `tests/support/data.js`. Nie mieszamy
+  go z plikami legacy z `tests/fixtures/` i nie tworzymy drugiej wersji tej samej funkcji.
 
 ---
 
@@ -175,47 +208,93 @@
    treści wysłanego żądania.
 3. **Koniec, gdy:** wszystkie warianty przechodzą z `--repeat-each=3`.
 
-## Etap 8a. Page Object dla kreatora zadania
+## Etap 8a. Page Objecty dla wszystkich istniejących testów E2E ✅ wykonany
+> Done 2026-12-16. Run: npm run test:e2e -- --repeat-each=3 --workers=4 → 39 passed. Regression: npm run test:pw → 29 passed.
+
+> Zastępuje wcześniejszy etap 8a („Page Object dla kreatora zadania”) i rozszerza go na wszystkie testy E2E
+> (`smoke`, TC-01, TC-02, TC-05). Testy API (`tests/api/`) zostają bez zmian, bo nie mają UI.
 
 1. **Co robimy:**
-   - Tworzymy `tests/pages/TaskWizard.js` z klasą `TaskWizard`:
-     - konstruktor przyjmuje `page`; pola z lokatorami: `dialog` (`page.getByRole('dialog')`),
-       `titleInput`, `typeSelect`, `prioritySelect` (`getByTestId('task-priority-select')`),
-       `highPriorityWarning` (`getByTestId('high-priority-warning')`), `severitySelect`
-       (`getByTestId('task-severity-select')`), `hoursInput` (`getByTestId('task-hours-input')`),
-       `assigneeSelect` (`getByTestId('task-assignee-select')`), przyciski `nextButton` i `createButton`;
-       lokatory wewnątrz okna liczone od `dialog`;
-     - metody akcji: `open()` (klik `open-wizard-btn`), `fillBasic({ title, type, priority })`
-       (wypełnia tylko podane pola), `next()`, `create()`.
-   - Klasa nie zawiera asercji ani `expect`. Wyjątek: `open()` może czekać, aż okno będzie widoczne
-     (`await this.dialog.waitFor()`), bo to warunek wykonania akcji, a nie sprawdzenie wymagania.
-   - Przepisujemy `tc01-wizard.spec.js` i `tc05-wizard-bug.spec.js` na `TaskWizard`. Asercje (ostrzeżenie,
-     komunikaty walidacji, zamknięcie okna, sprawdzenia przez API, treść żądania) zostają w testach
-     i korzystają z lokatorów udostępnionych przez klasę, np. `expect(wizard.highPriorityWarning).toHaveText(...)`.
-   - Jeśli w etapie 8 pojawiła się funkcja `openWizard(page)` w `tests/support/ui.js`, usuwamy ją.
-2. **Dlaczego teraz:** kreator jest pierwszym ekranem używanym w dwóch plikach testów (TC-01 i TC-05,
-   razem z wariantami). Oba testy już przechodzą, więc służą jako zabezpieczenie przy przepisywaniu.
+   - Przed zmianą zapisujemy wynik `npx playwright test --project=e2e --list` (do porównania liczby testów).
+   - **Przepisujemy istniejący** (legacy) `tests/pages/TasksPage.js` (ekran `/tasks`). Lokatory oparte
+     na rolach i etykietach zostawiamy. Docelowo klasa `TasksPage`:
+     - konstruktor przyjmuje `page`; `goto(filters = {})` otwiera ``/tasks?${new URLSearchParams(filters)}``;
+     - `newTaskButton` (`getByRole('button', { name: 'New Task' })`) i akcja `openWizard()` (tylko klik);
+     - Quick Add: `quickAddToggle` („Quick Add”), `quickAddHideButton` („Hide Add”), pola przez
+       `getByLabel(..., { exact: true })`: `quickAddTitle`, `quickAddDescription`, `quickAddStatus`,
+       `quickAddPriority`, `quickAddDueDate`, `quickAddAssignee`, przycisk `quickAddSubmit` („Add task”);
+       akcje `openQuickAdd()`, `fillQuickAdd({ title, description, status, priority, dueDate, assignee })`
+       (wypełnia tylko podane pola, `status` i `priority` po etykiecie opcji) i `submitQuickAdd()` (tylko klik);
+     - karty: `taskCard(title)` (artykuł z nagłówkiem o dokładnie tym tytule) i akcja
+       `findTaskCard(title, filters)` przeniesiona z `tests/support/ui.js` bez zmiany logiki (otwiera listę
+       z filtrami, przechodzi po stronach, maksymalnie 20, i zwraca lokator karty);
+     - usuwamy `expect` z `quickAdd()` (metodę zastępują `fillQuickAdd` i `submitQuickAdd`);
+       pola wyszukiwarki i zakładek z legacy usuwamy, dopiszą je etapy 9 i 10, gdy będą potrzebne.
+   - **Przepisujemy istniejący** (legacy) `tests/pages/TaskWizard.js`. Docelowo klasa `TaskWizard`:
+     - pole `dialog` (`page.getByRole('dialog', { name: /^Create task/ })`); pozostałe lokatory liczone od `dialog`;
+     - pola przez `getByLabel`: `typeSelect` („Task type”), `titleInput` („Task title”), `descriptionInput`,
+       `prioritySelect` („Priority”), `assigneeSelect` („Assign to”), `hoursInput` („Estimated time (hours)”),
+       `dueDateInput`, `severitySelect` („Severity”), `tagsInput`;
+     - `highPriorityWarning` przez `getByTestId('high-priority-warning')` (zamiast obecnego `getByText`
+       z oczekiwanym tekstem, bo taki lokator czyni asercję `toHaveText` pustą), `summary` przez
+       `getByTestId('wizard-summary')`, `validationMessage` przez `getByRole('alert')`, nagłówki kroków
+       `step1Heading`, `step2Heading`, `step3Heading`;
+     - przyciski `backButton` („← Back”), `cancelButton`, `nextButton` („Next →”) i `createButton`
+       („Create task”, `exact: true`; obecne `submitButton` zmieniamy na `createButton`);
+     - metody akcji `fillBasicInfo({ type, title, description, priority })` i `fillDetails({ assignee,
+       estimatedHours, dueDate, severity, tags })` (wypełniają tylko podane pola), `next()`, `back()`, `create()`;
+     - usuwamy `expect` z obecnej metody `submit()`; nowa `create()` tylko klika.
+   - Przepisujemy testy:
+     - `smoke.spec.js`: `tasksPage.goto()` i `expect(tasksPage.newTaskButton).toBeVisible()`;
+     - `tc01-wizard.spec.js` i `tc05-wizard-bug.spec.js` na `TasksPage.openWizard()` i `TaskWizard`;
+     - `tc02-quick-add.spec.js` na `TasksPage` (Quick Add i `findTaskCard`).
+   - Bez zmian zostaje w testach: asercje (ostrzeżenie, komunikaty walidacji, zamknięcie okna, wartości pól,
+     zawartość kart, sprawdzenia przez API), nasłuchiwanie sieci (`waitForRequest`, `waitForResponse`,
+     `page.on('request')` w TC-02) oraz sprawdzenia nieobecności pól w Quick Add (`page.getByLabel('Task type')`
+     itd. z `toHaveCount(0)`), bo Page Object nie opisuje elementów, których na ekranie nie ma.
+     Asercje korzystają z lokatorów klasy, np. `expect(wizard.highPriorityWarning).toHaveText(...)`.
+   - Usuwamy: `tests/support/ui.js` (funkcja trafiła do `TasksPage`), `tests/e2e/task-wizard.spec.js`
+     (jego scenariusz w pełni pokrywa TC-01) i cały katalog `tests/fixtures/` (`test.js`, `TaskApi.js`, `testData.js`).
+2. **Dlaczego teraz:** wszystkie istniejące testy E2E przechodzą, więc służą jako zabezpieczenie przy
+   przepisywaniu. Kolejne etapy (9–13) mają od razu korzystać z Page Objectów, więc wzorzec i klasy dla
+   ekranów, które już testujemy, muszą powstać przed nimi. Zmiana API `TaskWizard` zepsułaby
+   `task-wizard.spec.js`, więc legacy usuwamy w tym samym etapie.
 3. **Koniec, gdy:**
-   - TC-01 i TC-05 przechodzą z `--repeat-each=3`, a liczba testów w raporcie jest taka sama jak przed zmianą;
-   - w obu plikach testów nie ma już lokatorów pól kreatora (`getByTestId('task-...')`, „Next →”, „Create task”);
+   - `npm run test:e2e -- --repeat-each=3 --workers=4` przechodzi (`--workers=4` jak w etapie 7,
+     bo TC-02 sprawdza stronicowanie);
+   - liczba testów w każdym z plików `smoke`, `tc01`, `tc02`, `tc05` jest taka sama jak przed zmianą,
+     a łączna liczba testów w `npx playwright test --list` spada dokładnie o 1 (usunięty `task-wizard.spec.js`);
+   - w plikach `tests/e2e/*.spec.js` nie ma lokatorów liczonych od `page` (`page.getBy...`) poza sprawdzeniami
+     nieobecności pól w TC-02; lokatory zawartości karty (`card.getByText(...)`) liczone od zwróconej karty są dozwolone;
+   - w `tests/pages/` nie ma importu `expect`; `tests/fixtures/` i `tests/support/ui.js` nie istnieją
+     i nic ich nie importuje;
    - żadna asercja nie została usunięta ani osłabiona — porównujemy diff plików testów.
 
 ## Etap 9. TC-03, wyszukiwarka
 
-1. **Co robimy:** tworzymy `tests/e2e/tc03-search.spec.js`:
+1. **Co robimy:** tworzymy `tests/e2e/tc03-search.spec.js` z Page Objectami:
+   - do `TasksPage` dopisujemy wyszukiwarkę: `searchInput` (`getByRole('combobox', { name: 'Search tasks' })`;
+     pole ma też `data-testid="task-search-input"`, ale rola z nazwą ma pierwszeństwo), `searchResults`
+     (`getByRole('listbox', { name: 'Search tasks' })`), `searchResult(title)` (opcja, której nazwa zaczyna się
+     od tytułu, np. `/^Migrate invoices to new API <sufiks>,/`), `searchNoResults` (`getByTestId('search-no-results')`),
+     `tab(name)` i akcje `search(query)`, `openTab(name)`;
+   - tworzymy `tests/pages/TaskDetailsPage.js` (pierwszy test, który trafia na szczegóły zadania):
+     na razie konstruktor, `goto(taskId)` i `heading` (nagłówek z tytułem zadania); etapy 11 i 12 ją rozbudują;
    - `createTask` z tytułem z sufiksem;
-   - wpisanie w `getByTestId('task-search-input')` zapytania `new api <sufiks>`;
-   - wynik szukamy przez `page.getByRole('option', { name: /Migrate invoices to new API <sufiks>/ })`;
-   - po kliknięciu ``expect(page).toHaveURL(`/tasks/${task.id}`)``, nagłówek z tytułem, pole puste;
+   - wpisanie zapytania `new api <sufiks>` przez `tasksPage.search(...)`;
+   - po kliknięciu wyniku ``expect(page).toHaveURL(`/tasks/${task.id}`)``, `taskDetails.heading` z tytułem, pole puste;
    - warianty: strzałka w dół + Enter, Escape (`toHaveValue` z wpisanym tekstem, lista ukryta),
      brak wyników (`search-no-results`), zadanie `done` (tworzone przez API z `status: 'done'`),
      zakładka z filtrem (adres się nie zmienia).
 2. **Dlaczego teraz:** wyszukiwarka to osobny element, a dane przygotowujemy już sprawdzonymi funkcjami.
 3. **Koniec, gdy:** wszystkie warianty przechodzą z `--repeat-each=5`. Nie ma asercji na „Searching…”.
+   W teście nie ma lokatorów liczonych od `page`, a w `tests/pages/` nie ma `expect`.
 
 ## Etap 10. TC-04, kontrola sieci
 
-1. **Co robimy:** tworzymy `tests/e2e/tc04-search-min-length.spec.js`:
+1. **Co robimy:** tworzymy `tests/e2e/tc04-search-min-length.spec.js`. Pole wyszukiwania obsługujemy przez
+   `TasksPage` (`searchInput`, `search(query)`), a do klasy dopisujemy lokator podpowiedzi o minimalnej długości
+   zapytania. Nasłuchiwanie żądań i `waitForTimeout` zostają w teście:
    - przed wpisywaniem
      `const urls = []; page.on('request', r => { if (r.url().includes('/api/tasks/search')) urls.push(r.url()) })`;
    - `fill('a')`, potem `waitForTimeout(500)` z komentarzem „debounce 300 ms”, potem
@@ -230,26 +309,43 @@
 
 ## Etap 11. TC-07, zatwierdzanie w UI
 
-1. **Co robimy:** tworzymy `tests/e2e/tc07-approval.spec.js`. Kod piszemy płasko — Page Object dla
-   szczegółów zadania powstanie w etapie 12a:
-   - `createTask` z approvalem, potem `goto('/tasks/' + id)`;
+1. **Co robimy:** tworzymy `tests/e2e/tc07-approval.spec.js` na `TaskDetailsPage` (z etapu 9).
+   Rozbudowujemy klasę (to, co wcześniej robił osobny etap 12a):
+   - przycisk `editButton` (`getByTestId('open-edit-task-btn')`) oraz lokatory okna edycji i akcja zmiany
+     priorytetu potrzebne w wariancie z resetem;
+   - grupa `approval` — zwykły obiekt z lokatorami liczonymi od `getByTestId('approval-section')`:
+     `statusBadge`, `commentInput`, `approveButton`, `rejectButton`, `decidedAt`, `comment`, `notRequired`;
+   - metody akcji `approve(comment)` i `reject(comment)` (wpisanie komentarza, jeśli podany, i klik).
+
+   Scenariusz:
+   - `createTask` z approvalem, potem `taskDetails.goto(id)`;
    - asercje na `approval-status-badge`, `approval-comment-input`, `approve-task-btn`;
    - po kliknięciu: odznaka „Approved”, widoczny `approval-decided-at` i komentarz,
      przycisk Approve ma liczbę 0;
    - sprawdzenie przez API;
    - wariant z opóźnieniem:
      `page.route('**/api/tasks/*/approval', async r => { await new Promise(res => setTimeout(res, 1000)); await r.continue(); })`,
-     potem asercja, że przyciski są zablokowane i widać „Approving…”;
+     potem asercja, że przyciski są zablokowane i widać „Approving…” (`page.route` zostaje w teście,
+     bo dotyczy tylko tego wariantu);
    - warianty Reject, `requiresApproval: false` (`approval-not-required`) i reset po edycji priorytetu
      w oknie edycji (`open-edit-task-btn`).
 2. **Dlaczego teraz:** API zatwierdzania jest już sprawdzone w etapie 5, więc test UI może skupić się
    na prezentacji. Dochodzi nowa technika: przechwytywanie żądań przez `page.route`.
 3. **Koniec, gdy:** wszystkie warianty przechodzą z `--repeat-each=5`, w tym wariant z opóźnieniem.
+   W teście nie ma bezpośrednich lokatorów sekcji „Approval”, a w klasie nie ma `expect`. TC-03 nadal przechodzi.
 
 ## Etap 12. TC-08, komentarze w UI
 
-1. **Co robimy:** tworzymy `tests/e2e/tc08-comments.spec.js`. Kod piszemy płasko, tak jak w TC-07:
-   - `createUser` i `createTask`, potem `goto` na szczegóły zadania;
+1. **Co robimy:** tworzymy `tests/e2e/tc08-comments.spec.js` na `TaskDetailsPage`. Do klasy dopisujemy:
+   - grupę `comments` — obiekt z lokatorami liczonymi od `getByTestId('comments-section')`:
+     `authorSelect`, `contentInput`, `addButton`, `list`, `empty`, `formError`;
+   - akcję `addComment({ authorName, content })` (czeka, aż `authorSelect` będzie aktywny, wybiera autora,
+     wpisuje treść, klika „Add comment”). Czekanie na aktywny formularz jest warunkiem wykonania akcji
+     (formularz jest zablokowany do czasu wczytania komentarzy), więc może zostać w klasie; mimo to test
+     sprawdza `toBeEnabled()` przed pierwszą akcją, bo to osobne wymaganie.
+
+   Scenariusz:
+   - `createUser` i `createTask`, potem `taskDetails.goto(id)`;
    - `expect(getByTestId('comment-author-select')).toBeEnabled()` przed jakąkolwiek akcją;
    - widoczne `comments-empty`, autor wybrany przez `selectOption({ label })`;
    - po dodaniu: komentarz w `comments-list`, pole treści puste, autor nadal wybrany, adres bez zmian;
@@ -257,50 +353,31 @@
    - warianty: treść z samych spacji (`comment-form-error`), `<b>bold</b>` (`toContainText('<b>bold</b>')`),
      1001 znaków (`toHaveValue` o długości 1000).
 2. **Dlaczego teraz:** sekcja jest niezależna od pozostałych, a dane przygotowujemy gotowymi funkcjami.
-3. **Koniec, gdy:** wszystkie warianty przechodzą z `--repeat-each=5`.
+3. **Koniec, gdy:** wszystkie warianty przechodzą z `--repeat-each=5`. W teście nie ma bezpośrednich
+   lokatorów sekcji „Comments”, a w klasie nie ma `expect`. TC-03 i TC-07 nadal przechodzą.
 
-## Etap 12a. Page Object dla szczegółów zadania
-
-1. **Co robimy:**
-   - Tworzymy `tests/pages/TaskDetailsPage.js` z klasą `TaskDetailsPage`:
-     - konstruktor przyjmuje `page`; metoda `goto(taskId)` otwiera `/tasks/<taskId>`;
-     - pole `heading` (nagłówek z tytułem zadania) i przycisk `editButton` (`getByTestId('open-edit-task-btn')`);
-     - grupa `approval` — zwykły obiekt z lokatorami liczonymi od `getByTestId('approval-section')`:
-       `statusBadge`, `commentInput`, `approveButton`, `rejectButton`, `decidedAt`, `comment`, `notRequired`;
-     - grupa `comments` — obiekt z lokatorami liczonymi od `getByTestId('comments-section')`:
-       `authorSelect`, `contentInput`, `addButton`, `list`, `empty`, `formError`;
-     - metody akcji: `approve(comment)`, `reject(comment)` (wpisanie komentarza, jeśli podany, i klik),
-       `addComment({ authorName, content })` (czeka, aż `authorSelect` będzie aktywny, wybiera autora,
-       wpisuje treść, klika „Add comment”).
-   - Klasa nie zawiera asercji. Czekanie na aktywny formularz w `addComment` jest warunkiem wykonania akcji
-     (formularz jest zablokowany do czasu wczytania komentarzy), więc może zostać w klasie.
-   - Przepisujemy `tc07-approval.spec.js` i `tc08-comments.spec.js` na `TaskDetailsPage`. Asercje
-     (odznaki, zablokowane przyciski w wariancie z opóźnieniem, treść listy, stan formularza, adres,
-     sprawdzenia przez API) zostają w testach. Przechwytywanie żądań (`page.route`) też zostaje w teście,
-     bo dotyczy tylko jednego wariantu.
-   - W TC-03 asercję nagłówka po przejściu z wyszukiwarki zmieniamy na `TaskDetailsPage.heading`.
-2. **Dlaczego teraz:** widok szczegółów zadania jest używany w trzech plikach testów (TC-03, TC-07, TC-08).
-   Dwa z nich intensywnie z niego korzystają i już przechodzą, więc służą jako zabezpieczenie przy przepisywaniu.
-3. **Koniec, gdy:**
-   - TC-03, TC-07 i TC-08 przechodzą z `--repeat-each=3`, a liczba testów w raporcie jest taka sama jak przed zmianą;
-   - w plikach TC-07 i TC-08 nie ma już bezpośrednich lokatorów sekcji „Approval” i „Comments”;
-   - żadna asercja nie została usunięta ani osłabiona — porównujemy diff plików testów.
+> Dawny etap 12a („Page Object dla szczegółów zadania”) został włączony do etapów 9, 11 i 12:
+> `TaskDetailsPage` powstaje w etapie 9 i jest rozbudowywana na bieżąco.
 
 ## Etap 13. TC-09, usuwanie użytkownika w UI
 
-1. **Co robimy:** tworzymy `tests/e2e/tc09-delete-user.spec.js`. Bez Page Object, bo ekran szczegółów
-   użytkownika jest używany tylko w tym przypadku:
-   - `createUser` i `createTask` z `assigneeId`, potem `goto('/users/' + id)`;
+1. **Co robimy:** tworzymy `tests/e2e/tc09-delete-user.spec.js` i nowy Page Object
+   `tests/pages/UserDetailsPage.js` (pierwszy test ekranu szczegółów użytkownika):
+   - klasa: `goto(userId)` (`/users/<userId>`), `heading`, `activeTasks` (sekcja „Active tasks”),
+     `deleteButton` („Delete user” na stronie), `deleteDialog` (`page.getByRole('dialog')`) z lokatorami
+     liczonymi od niego: `confirmDeleteButton` (`getByRole('button', { name: 'Delete user' })`), `cancelButton`,
+     `viewDetailsLink` („View details”); akcje `requestDelete()`, `confirmDelete()`, `cancelDelete()` (tylko kliki);
+   - `createUser` i `createTask` z `assigneeId`, potem `userDetails.goto(id)`;
    - zadanie widoczne w sekcji „Active tasks”;
-   - kliknięcie przycisku „Delete user” na stronie, potem `const dialog = page.getByRole('dialog')`
-     i `dialog.getByRole('button', { name: 'Delete user' })`;
+   - kliknięcie przycisku „Delete user” na stronie, potem „Delete user” w oknie dialogowym;
    - po kliknięciu: okno widoczne, komunikat o aktywnych zadaniach, link „View details” z `href` do zadania;
    - Cancel, `page.reload()`, użytkownik widoczny, potem sprawdzenie przez API;
    - wariant sukcesu: zadanie przełączone przez API na `done`, usunięcie, adres `/users`,
      komunikat w `getByRole('status')`.
 2. **Dlaczego teraz:** to ostatni przypadek. Korzysta z wszystkich wypracowanych wzorców (dane przez API,
-   okno dialogowe, sprawdzenie przez API).
-3. **Koniec, gdy:** test przechodzi z `--repeat-each=5`.
+   Page Object, okno dialogowe, sprawdzenie przez API).
+3. **Koniec, gdy:** test przechodzi z `--repeat-each=5`. W teście nie ma lokatorów liczonych od `page`
+   poza komunikatem w `getByRole('status')` po przejściu na `/users`, a w klasie nie ma `expect`.
 
 ## Etap 14. Sprawdzenie stabilności całego zestawu
 
@@ -309,8 +386,8 @@
      zmieniamy lokator lub asercję, nie dokładamy ponownych prób ani sztucznego czekania.
    - Sprawdzamy uruchomienie po świeżym restarcie backendu oraz dwa uruchomienia z rzędu bez restartu.
    - Dopisujemy krótką sekcję „Testy Playwright” do README (jak uruchamiać, struktura katalogów
-     `tests/api`, `tests/e2e`, `tests/pages`, `tests/support`, zasady pisania, w tym zasada
-     „Page Object bez asercji”).
+     `tests/api`, `tests/e2e`, `tests/pages`, `tests/support` oraz informacja, że `tests/fixtures`
+     pojawi się dopiero, jeśli wprowadzi go etap 15; zasady pisania, w tym zasada „Page Object bez asercji”).
 2. **Dlaczego teraz:** problemy z równoległością i z danymi, które przybywają w pamięci serwera,
    wychodzą dopiero przy pełnym zestawie.
 3. **Koniec, gdy:** pięć uruchomień z rzędu jest zielonych, a czas całego zestawu jest zanotowany
@@ -320,11 +397,15 @@
 
 1. **Co robimy:** porządkujemy kod tylko tam, gdzie widać faktyczne powtórzenia:
    - fikstury `test.extend` dla danych, np. `taskWithApproval` lub `userWithActiveTask`, jeśli ten sam kod
-     przygotowania pojawia się w co najmniej trzech plikach;
-   - fikstury udostępniające Page Objecty (`wizard`, `taskDetails`), jeśli tworzenie
-     `new TaskWizard(page)` / `new TaskDetailsPage(page)` powtarza się w wielu testach;
-   - Page Object dla listy zadań (Quick Add, filtry, stronicowanie z `tests/support/ui.js`) dopiero wtedy,
-     gdy kolejne przypadki będą korzystać z tego ekranu.
+     przygotowania pojawia się w co najmniej trzech plikach; trzymamy je w `tests/fixtures/test.js`
+     (katalog tworzymy od nowa, legacy usunęliśmy w etapie 8a), a funkcje z `tests/support/data.js`
+     zostają jedynym miejscem tworzenia danych;
+   - sprzątanie danych (fikstura z teardownem usuwającym utworzone zadania, jak w usuniętym legacy
+     `TaskApi`) tylko wtedy, gdy etap 14 pokazał, że przyrost danych w pamięci serwera spowalnia
+     lub destabilizuje testy;
+   - fikstury udostępniające Page Objecty (`tasksPage`, `wizard`, `taskDetails`, `userDetails`), jeśli
+     tworzenie `new TasksPage(page)` / `new TaskWizard(page)` / `new TaskDetailsPage(page)` powtarza się
+     w wielu testach.
 2. **Dlaczego teraz:** po 9 przypadkach widać, które powtórzenia są prawdziwe. Wcześniej abstrakcje
    byłyby zgadywaniem.
 3. **Koniec, gdy:** liczba testów i wyniki są takie same jak przed zmianą, a duplikacja kodu przygotowania
@@ -332,6 +413,7 @@
 
 ---
 
-**Kolejność w skrócie:** konfiguracja → testy dymne → wszystkie testy API (szybkie i stabilne) → testy E2E
-od najprostszego (kreator) do tych z nowymi technikami (sieć, przechwytywanie żądań), z wydzieleniem
-Page Objectów po zielonych testach (8a: kreator, 12a: szczegóły zadania) → stabilizacja → ewentualne porządki.
+**Kolejność w skrócie:** konfiguracja → testy dymne → wszystkie testy API (szybkie i stabilne) → pierwsze
+testy E2E płasko (kreator, Quick Add) → przepięcie wszystkich testów E2E na Page Objecty po zielonych testach (8a)
+→ kolejne testy E2E od razu z Page Objectami, od wyszukiwarki do tych z nowymi technikami (sieć,
+przechwytywanie żądań) → stabilizacja → ewentualne porządki.

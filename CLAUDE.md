@@ -17,7 +17,34 @@
 - `npm run test:pw`: all Playwright tests. `webServer` starts `npm run dev` on its own.
 - A single file: `npx playwright test tests/api/tc06-bug-validation.spec.js --repeat-each=3`.
 - List tests without running them: `npx playwright test --list`.
+- `npm run test:e2e:ui`: Playwright UI mode (interactive, for debugging).
 - `npm test` runs the app's unit tests (Vitest), not Playwright.
+
+## Test structure
+
+The automation plan (`docs/plan-automatyzacji.md`) is the binding structure. `tests/` also holds an older,
+independently written training framework; it is **legacy** and new or changed tests do not use it.
+
+Canonical (use these):
+- `tests/api/`: API tests (`api` project). `tests/e2e/`: E2E tests (`e2e` project). Files `tcXX-short-name.spec.js`.
+- `import { test, expect } from '@playwright/test'` until stage 15 introduces project fixtures.
+- `tests/support/data.js`: the only data helpers (`uniqueSuffix`, `createTask`, `createUser`, `findTaskByTitle`).
+- `tests/support/ui.js`: `findTaskCard` (pagination of the Active list) until stage 8a moves it into `TasksPage`
+  and deletes the file.
+- `tests/pages/`: Page Objects. Stage 8a rewrites `TasksPage` and `TaskWizard` and moves every existing E2E test
+  onto them; `TaskDetailsPage` is created in stage 9 and extended in 11 and 12; `UserDetailsPage` in stage 13.
+  From stage 8a on every E2E test uses Page Objects: a screen that has a class is driven through it (add locators
+  and actions to it when needed), and the stage that first tests a new screen creates its class.
+  Locators and actions only, no `expect` anywhere in the class (not even a status check inside an action).
+  Network listening (`waitForRequest`, `waitForResponse`, `page.on`, `page.route`) stays in the test.
+
+Legacy (do not import, extend or copy patterns from; all of it is gone or rewritten in stage 8a):
+- `tests/e2e/task-wizard.spec.js` and `tests/fixtures/` (`test.js`, `TaskApi.js`, `testData.js`): removed in stage 8a.
+- `tests/pages/TaskWizard.js` and `tests/pages/TasksPage.js` before stage 8a: their current API (`submit()` and
+  `quickAdd()` with `expect`, no pagination) is rewritten in stage 8a. Before that, do not use them.
+
+Never mix the two sets in one test (e.g. `TaskApi` together with `support/data.js`) and never add a second
+version of an existing helper. If a stage seems to need something only legacy code has, stop and ask.
 
 ## Sources of truth (most important first)
 
@@ -43,7 +70,8 @@ in the test cases) may be taken from the client code, but say in the stage repor
 - Before starting, read the whole stage, the plan's „Zasady na cały czas pracy” section (rules for the whole work),
   the test case (TC) in `przypadki-testowe.md` and the documentation sections that the test case refers to.
 - Do only what the stage's „Co robimy” (what we do) section says. Do not get ahead of the plan: no abstractions,
-  Page Objects or fixtures before the stage that introduces them.
+  Page Objects or fixtures before the stage that introduces them. This holds even though legacy Page Objects
+  and fixtures already exist in `tests/` (see „Test structure”): their presence does not mean you may use them.
 - After a stage, stop and send a report. Move on to the next stage only when I tell you to.
 
 ### Running tests after a stage
@@ -54,8 +82,8 @@ in the test cases) may be taken from the client code, but say in the stage repor
    Fix failures in the test code; do not disable lint rules, add ignores or skip its steps.
 4. If „Koniec, gdy” requires an extra check, do it and describe it in the report. Examples:
    the negative check in stage 2 (deliberately change the message, then restore it), the number of tests
-   in the report in stage 3, the diff comparison in stages 8a and 12a.
-5. In refactoring stages (8a, 12a, 15), save the output of `npx playwright test --list` for the files
+   in the report in stage 3, the diff comparison in stage 8a.
+5. In refactoring stages (8a, 15), save the output of `npx playwright test --list` for the files
    being rewritten before the change, and compare the number of tests after it.
 
 ### When a stage is done
