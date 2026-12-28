@@ -270,6 +270,8 @@ playwright-ai-training-app/
 └── package.json
 ```
 
+The user avatars (`server/public/images/avatar-*.jpg`) are original illustrations made for this project and do not depict real people.
+
 ---
 
 ## Available Scripts
