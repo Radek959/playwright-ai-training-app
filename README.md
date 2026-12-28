@@ -441,4 +441,4 @@ This project is intended primarily for educational, workshop and training purpos
 
 The source code is released under the [MIT License](./LICENSE).
 
-The photos in [`server/public/images/`](./server/public/images/) are third-party sample images and are **not** covered by the MIT License. The `cover-*.jpg` files come from [Lorem Picsum](https://picsum.photos/) (image IDs 225, 267, 381 and 447, as recorded in their metadata). The source of the `avatar-*.jpg` files is not recorded in this repository. Check the terms of the original photos before reusing them elsewhere.
+Third-party photos in [`server/public/images/`](./server/public/images/) are **not** covered by the MIT License. The `cover-*.jpg` files come from [Lorem Picsum](https://picsum.photos/) (image IDs 225, 267, 381 and 447, as recorded in their metadata). Check the terms of the original photos before reusing them elsewhere.
