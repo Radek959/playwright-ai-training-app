@@ -1,5 +1,7 @@
 # Playwright AI Training App
 
+> 🇵🇱 Aplikacja treningowa do zarządzania zadaniami i użytkownikami, na której ćwiczysz testy E2E w Playwright, testy API i pracę z AI w testowaniu. Jest dla testerów i inżynierów QA, przede wszystkim uczestników warsztatów. Uruchamiasz ją lokalnie, a dalsza część README jest po angielsku.
+
 A training application created for workshops and hands-on sessions focused on **Playwright, API testing and AI-assisted QA**.
 
 The repository is used during live training to practice:
@@ -432,3 +434,11 @@ This project is created and maintained by **Radosław Wasik** — QA Tech Lead, 
 ## Usage
 
 This project is intended primarily for educational, workshop and training purposes.
+
+---
+
+## License
+
+The source code is released under the [MIT License](./LICENSE).
+
+Third-party photos in [`server/public/images/`](./server/public/images/) are **not** covered by the MIT License. The `cover-*.jpg` files come from [Lorem Picsum](https://picsum.photos/) (image IDs 225, 267, 381 and 447, as recorded in their metadata). Check the terms of the original photos before reusing them elsewhere.
